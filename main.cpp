@@ -1,0 +1,173 @@
+#include "scheduler.h"
+
+#include <algorithm>
+#include <fstream>
+#include <iostream>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace std;
+
+struct DataPoint {
+    int num_processes;
+    double fcfs_avg_waiting, fcfs_avg_turnaround, fcfs_avg_response;
+    double srtf_avg_waiting, srtf_avg_turnaround, srtf_avg_response;
+};
+
+double compute_median(vector<double> values) {
+    sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
+vector<DataPoint> run_experiments() {
+    // Keep console output manageable during large experiment runs.
+    set_scheduler_verbose(false);
+
+    // Required process counts (20 points, step of 50).
+    const vector<int> process_counts = {
+        10, 60, 110, 160, 210, 260, 310, 360, 410, 460,
+        510, 560, 610, 660, 710, 760, 810, 860, 910, 960
+    };
+
+    const int runs_per_n = 11;             // Odd count so median is exact middle.
+    const int base_seed = 12345;           // Base seed; each run uses a different derived seed.
+    const double lambda_arrival = 0.5;     // Mean inter-arrival = 1/lambda = 2.0
+    const double lambda_burst = 0.3;       // Mean burst = 1/lambda ~= 3.33
+
+    vector<DataPoint> results;
+    results.reserve(process_counts.size());
+
+    cout << "\n=== Experiment Configuration ===\n";
+    cout << "lambda_arrival = " << lambda_arrival << " (avg inter-arrival ~2.0)\n";
+    cout << "lambda_burst   = " << lambda_burst << " (avg burst ~3.33)\n";
+    cout << "Runs per n     = " << runs_per_n << " (median smoothing)\n";
+    cout << "X-axis spacing = 50 between points (wide-gap smoothing)\n";
+
+    for (size_t idx = 0; idx < process_counts.size(); ++idx) {
+        int n = process_counts[idx];
+
+        vector<double> fcfs_waiting_values;
+        vector<double> fcfs_turnaround_values;
+        vector<double> fcfs_response_values;
+
+        vector<double> srtf_waiting_values;
+        vector<double> srtf_turnaround_values;
+        vector<double> srtf_response_values;
+
+        fcfs_waiting_values.reserve(runs_per_n);
+        fcfs_turnaround_values.reserve(runs_per_n);
+        fcfs_response_values.reserve(runs_per_n);
+        srtf_waiting_values.reserve(runs_per_n);
+        srtf_turnaround_values.reserve(runs_per_n);
+        srtf_response_values.reserve(runs_per_n);
+
+        for (int run = 0; run < runs_per_n; ++run) {
+            cout << "Running n=" << n << ", run " << (run + 1) << "/" << runs_per_n << "...\n";
+
+            // Different seed for every run so samples are not repeated.
+            mt19937 rng(base_seed + static_cast<int>(idx) * 1000 + run);
+
+            // Generate one fresh process set for this run.
+            vector<Process> generated = generate_processes(n, lambda_arrival, lambda_burst, rng);
+
+            // Independent deep copies (vector copy duplicates all Process values).
+            vector<Process> fcfs_copy = generated;
+            vector<Process> srtf_copy = generated;
+
+            Results fcfs_result = run_fcfs(fcfs_copy, nullptr);
+            Results srtf_result = run_srtf(srtf_copy, nullptr);
+
+            fcfs_waiting_values.push_back(fcfs_result.avg_waiting_time);
+            fcfs_turnaround_values.push_back(fcfs_result.avg_turnaround_time);
+            fcfs_response_values.push_back(fcfs_result.avg_response_time);
+
+            srtf_waiting_values.push_back(srtf_result.avg_waiting_time);
+            srtf_turnaround_values.push_back(srtf_result.avg_turnaround_time);
+            srtf_response_values.push_back(srtf_result.avg_response_time);
+        }
+
+        DataPoint point;
+        point.num_processes = n;
+        point.fcfs_avg_waiting = compute_median(fcfs_waiting_values);
+        point.fcfs_avg_turnaround = compute_median(fcfs_turnaround_values);
+        point.fcfs_avg_response = compute_median(fcfs_response_values);
+        point.srtf_avg_waiting = compute_median(srtf_waiting_values);
+        point.srtf_avg_turnaround = compute_median(srtf_turnaround_values);
+        point.srtf_avg_response = compute_median(srtf_response_values);
+
+        results.push_back(point);
+    }
+
+    // Re-enable detailed per-process prints for future manual checks.
+    set_scheduler_verbose(true);
+
+    return results;
+}
+
+void export_results_to_csv(const vector<DataPoint>& results, const string& filename) {
+    ofstream file(filename);
+
+    file << "num_processes,fcfs_avg_waiting,fcfs_avg_turnaround,fcfs_avg_response,"
+         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response\n";
+
+    for (size_t i = 0; i < results.size(); ++i) {
+        file << results[i].num_processes << ","
+             << results[i].fcfs_avg_waiting << ","
+             << results[i].fcfs_avg_turnaround << ","
+             << results[i].fcfs_avg_response << ","
+             << results[i].srtf_avg_waiting << ","
+             << results[i].srtf_avg_turnaround << ","
+             << results[i].srtf_avg_response << "\n";
+    }
+
+    file.close();
+
+    // Also print CSV content to console for quick verification.
+    cout << "\n=== CSV Output (" << filename << ") ===\n";
+    cout << "num_processes,fcfs_avg_waiting,fcfs_avg_turnaround,fcfs_avg_response,"
+         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response\n";
+
+    for (size_t i = 0; i < results.size(); ++i) {
+        cout << results[i].num_processes << ","
+             << results[i].fcfs_avg_waiting << ","
+             << results[i].fcfs_avg_turnaround << ","
+             << results[i].fcfs_avg_response << ","
+             << results[i].srtf_avg_waiting << ","
+             << results[i].srtf_avg_turnaround << ","
+             << results[i].srtf_avg_response << "\n";
+    }
+}
+
+void print_averages(const string& name, const Results& results) {
+    cout << "\n--- " << name << " Averages ---\n";
+    cout << "Average waiting time   : " << results.avg_waiting_time << '\n';
+    cout << "Average turnaround time: " << results.avg_turnaround_time << '\n';
+    cout << "Average response time  : " << results.avg_response_time << '\n';
+}
+
+int main() {
+    // Hardcoded textbook-style test case.
+    // This list is the "original process list" used as input for all algorithms.
+    vector<Process> original_processes = {
+        {1, 0.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {2, 1.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {3, 2.0f, 9.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {4, 3.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false}
+    };
+
+    // Each function receives its own deep copy (pass-by-value already copies vector contents).
+    Results fcfs_results = run_fcfs(original_processes, nullptr);
+    Results srtf_results = run_srtf(original_processes, nullptr);
+
+    print_averages("FCFS", fcfs_results);
+    print_averages("SRTF", srtf_results);
+
+    // Run the larger randomized experiment after the textbook correctness check.
+    vector<DataPoint> results = run_experiments();
+
+    // Export medians to CSV and print CSV rows to the console.
+    export_results_to_csv(results, "results.csv");
+
+    return 0;
+}
