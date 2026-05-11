@@ -189,7 +189,7 @@ Results run_rr(vector<Process> processes, void* params) {
 
     if (g_scheduler_verbose) {
 
-        cout << "\n=== MLFQ Per-Process Metrics ===\n";
+        cout << "\n=== RR Per-Process Metrics ===\n";
 
         cout << "ID\tArrival\tBurst\tStart\tFinish\tWaiting\tTurnaround\tResponse\n";
 
@@ -523,8 +523,17 @@ Results run_mlfq(vector<Process> processes, void* params) {
 
         // CPU idle
         if (active_queue == -1) {
-            current_time =
-                processes[next_arrival_index].arrival_time;
+            float next_event = numeric_limits<float>::max();
+
+            if (next_arrival_index < n) {
+                next_event = min(next_event, processes[next_arrival_index].arrival_time);
+            }
+
+            for (const auto& blocked : blocked_list) {
+                next_event = min(next_event, processes[blocked.first].io_finish_time);
+            }
+
+            current_time = next_event;
             continue;
         }
 

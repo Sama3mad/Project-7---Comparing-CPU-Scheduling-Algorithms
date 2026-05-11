@@ -13,6 +13,8 @@ struct DataPoint {
     int num_processes;
     double fcfs_avg_waiting, fcfs_avg_turnaround, fcfs_avg_response;
     double srtf_avg_waiting, srtf_avg_turnaround, srtf_avg_response;
+    double rr_avg_waiting, rr_avg_turnaround, rr_avg_response;
+    double mlfq_avg_waiting, mlfq_avg_turnaround, mlfq_avg_response;
 };
 
 double compute_median(vector<double> values) {
@@ -55,15 +57,31 @@ vector<DataPoint> run_experiments() {
         vector<double> srtf_turnaround_values;
         vector<double> srtf_response_values;
 
+        vector<double> rr_waiting_values;
+        vector<double> rr_turnaround_values;
+        vector<double> rr_response_values;
+
+        vector<double> mlfq_waiting_values;
+        vector<double> mlfq_turnaround_values;
+        vector<double> mlfq_response_values;
+
         fcfs_waiting_values.reserve(runs_per_n);
         fcfs_turnaround_values.reserve(runs_per_n);
         fcfs_response_values.reserve(runs_per_n);
+
         srtf_waiting_values.reserve(runs_per_n);
         srtf_turnaround_values.reserve(runs_per_n);
         srtf_response_values.reserve(runs_per_n);
+        
+        rr_waiting_values.reserve(runs_per_n);
+        rr_turnaround_values.reserve(runs_per_n);
+        rr_response_values.reserve(runs_per_n);
+        
+        mlfq_waiting_values.reserve(runs_per_n);
+        mlfq_turnaround_values.reserve(runs_per_n);
+        mlfq_response_values.reserve(runs_per_n);
 
         for (int run = 0; run < runs_per_n; ++run) {
-            cout << "Running n=" << n << ", run " << (run + 1) << "/" << runs_per_n << "...\n";
 
             // Different seed for every run so samples are not repeated.
             mt19937 rng(base_seed + static_cast<int>(idx) * 1000 + run);
@@ -74,9 +92,21 @@ vector<DataPoint> run_experiments() {
             // Independent deep copies (vector copy duplicates all Process values).
             vector<Process> fcfs_copy = generated;
             vector<Process> srtf_copy = generated;
+            vector<Process> rr_copy = generated;
+            vector<Process> mlfq_copy = generated;
+
+            RRParams rr_params;
+            rr_params.quantum = 6;
+
+            MLFQParams mlfq_params;
+            mlfq_params.queues.push_back({SchedulingType::RR, 4});
+            mlfq_params.queues.push_back({SchedulingType::RR, 8});
+            mlfq_params.queues.push_back({SchedulingType::SRTF, 0});
 
             Results fcfs_result = run_fcfs(fcfs_copy, nullptr);
             Results srtf_result = run_srtf(srtf_copy, nullptr);
+            Results rr_result = run_rr(rr_copy, &rr_params);
+            Results mlfq_result = run_mlfq(mlfq_copy, &mlfq_params);
 
             fcfs_waiting_values.push_back(fcfs_result.avg_waiting_time);
             fcfs_turnaround_values.push_back(fcfs_result.avg_turnaround_time);
@@ -85,6 +115,15 @@ vector<DataPoint> run_experiments() {
             srtf_waiting_values.push_back(srtf_result.avg_waiting_time);
             srtf_turnaround_values.push_back(srtf_result.avg_turnaround_time);
             srtf_response_values.push_back(srtf_result.avg_response_time);
+
+            rr_waiting_values.push_back(rr_result.avg_waiting_time);
+            rr_turnaround_values.push_back(rr_result.avg_turnaround_time);
+            rr_response_values.push_back(rr_result.avg_response_time);
+
+            mlfq_waiting_values.push_back(mlfq_result.avg_waiting_time);
+            mlfq_turnaround_values.push_back(mlfq_result.avg_turnaround_time);
+            mlfq_response_values.push_back(mlfq_result.avg_response_time);
+
         }
 
         DataPoint point;
@@ -95,6 +134,12 @@ vector<DataPoint> run_experiments() {
         point.srtf_avg_waiting = compute_median(srtf_waiting_values);
         point.srtf_avg_turnaround = compute_median(srtf_turnaround_values);
         point.srtf_avg_response = compute_median(srtf_response_values);
+        point.rr_avg_waiting = compute_median(rr_waiting_values);
+        point.rr_avg_turnaround = compute_median(rr_turnaround_values);
+        point.rr_avg_response = compute_median(rr_response_values);
+        point.mlfq_avg_waiting = compute_median(mlfq_waiting_values);
+        point.mlfq_avg_turnaround = compute_median(mlfq_turnaround_values);
+        point.mlfq_avg_response = compute_median(mlfq_response_values);
 
         results.push_back(point);
     }
@@ -109,7 +154,9 @@ void export_results_to_csv(const vector<DataPoint>& results, const string& filen
     ofstream file(filename);
 
     file << "num_processes,fcfs_avg_waiting,fcfs_avg_turnaround,fcfs_avg_response,"
-         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response\n";
+         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response,"
+         << "rr_avg_waiting,rr_avg_turnaround,rr_avg_response,"
+         << "mlfq_avg_waiting,mlfq_avg_turnaround,mlfq_avg_response\n";
 
     for (size_t i = 0; i < results.size(); ++i) {
         file << results[i].num_processes << ","
@@ -118,7 +165,13 @@ void export_results_to_csv(const vector<DataPoint>& results, const string& filen
              << results[i].fcfs_avg_response << ","
              << results[i].srtf_avg_waiting << ","
              << results[i].srtf_avg_turnaround << ","
-             << results[i].srtf_avg_response << "\n";
+             << results[i].srtf_avg_response << ","
+             << results[i].rr_avg_waiting << ","
+             << results[i].rr_avg_turnaround << ","
+             << results[i].rr_avg_response << ","
+             << results[i].mlfq_avg_waiting << ","
+             << results[i].mlfq_avg_turnaround << ","
+             << results[i].mlfq_avg_response << "\n";
     }
 
     file.close();
@@ -126,7 +179,9 @@ void export_results_to_csv(const vector<DataPoint>& results, const string& filen
     // Also print CSV content to console for quick verification.
     cout << "\n=== CSV Output (" << filename << ") ===\n";
     cout << "num_processes,fcfs_avg_waiting,fcfs_avg_turnaround,fcfs_avg_response,"
-         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response\n";
+         << "srtf_avg_waiting,srtf_avg_turnaround,srtf_avg_response,"
+         << "rr_avg_waiting,rr_avg_turnaround,rr_avg_response,"
+         << "mlfq_avg_waiting,mlfq_avg_turnaround,mlfq_avg_response\n";
 
     for (size_t i = 0; i < results.size(); ++i) {
         cout << results[i].num_processes << ","
@@ -135,7 +190,14 @@ void export_results_to_csv(const vector<DataPoint>& results, const string& filen
              << results[i].fcfs_avg_response << ","
              << results[i].srtf_avg_waiting << ","
              << results[i].srtf_avg_turnaround << ","
-             << results[i].srtf_avg_response << "\n";
+             << results[i].srtf_avg_response << ","
+             << results[i].rr_avg_waiting << ","
+             << results[i].rr_avg_turnaround << ","
+             << results[i].rr_avg_response << ","
+             << results[i].mlfq_avg_waiting << ","
+             << results[i].mlfq_avg_turnaround << ","
+             << results[i].mlfq_avg_response << "\n";
+             
     }
 }
 
@@ -175,12 +237,30 @@ int main() {
         make_process(4, 3.0f, 5.0f, 3)
     };
 
+    RRParams rr_params;
+    rr_params.quantum = 6;
+
+    MLFQParams mlfq_params;
+    mlfq_params.queues.push_back(
+        {SchedulingType::RR, 4}
+    );
+    mlfq_params.queues.push_back(
+        {SchedulingType::RR, 8}
+    );
+    mlfq_params.queues.push_back(
+        {SchedulingType::SRTF, 0}
+    );
+
     // Each function receives its own deep copy (pass-by-value already copies vector contents).
     Results fcfs_results = run_fcfs(original_processes, nullptr);
     Results srtf_results = run_srtf(original_processes, nullptr);
+    Results rr_results = run_rr(original_processes, &rr_params);
+    Results mlfq_results = run_mlfq(original_processes, &mlfq_params);
 
     print_averages("FCFS", fcfs_results);
     print_averages("SRTF", srtf_results);
+    print_averages("RR", rr_results);
+    print_averages("MLFQ", mlfq_results);
 
     // Run the larger randomized experiment after the textbook correctness check.
     vector<DataPoint> results = run_experiments();
