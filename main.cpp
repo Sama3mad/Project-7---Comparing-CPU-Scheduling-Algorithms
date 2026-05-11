@@ -147,13 +147,32 @@ void print_averages(const string& name, const Results& results) {
 }
 
 int main() {
+    auto make_process = [](int id, float arrival, float burst, int burst_count) {
+        Process p{};
+        p.id = id;
+        p.arrival_time = arrival;
+        p.burst_time = burst;
+        p.total_cpu_time = burst * static_cast<float>(burst_count);
+        p.remaining_time = p.total_cpu_time;
+        p.remaining_burst_time = p.burst_time;
+        p.blocked = false;
+        p.io_finish_time = -1.0f;
+        p.start_time = -1.0f;
+        p.finish_time = 0.0f;
+        p.waiting_time = 0.0f;
+        p.turnaround_time = 0.0f;
+        p.response_time = 0.0f;
+        p.started = false;
+        return p;
+    };
+
     // Hardcoded textbook-style test case.
     // This list is the "original process list" used as input for all algorithms.
     vector<Process> original_processes = {
-        {1, 0.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
-        {2, 1.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
-        {3, 2.0f, 9.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
-        {4, 3.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false}
+        make_process(1, 0.0f, 8.0f, 3),
+        make_process(2, 1.0f, 4.0f, 3),
+        make_process(3, 2.0f, 9.0f, 3),
+        make_process(4, 3.0f, 5.0f, 3)
     };
 
     // Each function receives its own deep copy (pass-by-value already copies vector contents).

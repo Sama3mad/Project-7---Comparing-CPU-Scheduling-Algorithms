@@ -19,7 +19,7 @@ struct Process {
 
     float start_time;        // First time process gets CPU
     float finish_time;       // Time when process fully finishes
-    float waiting_time;      // turnaround_time - burst_time
+    float waiting_time;      // turnaround_time - total_cpu_time
     float turnaround_time;   // finish_time - arrival_time
     float response_time;     // start_time - arrival_time
     bool started;            // True once process gets CPU at least once
